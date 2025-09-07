@@ -5,8 +5,12 @@ from rest_framework import status, generics, filters
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
-from django.contrib.gis.geos import Point
-from django.contrib.gis.measure import Distance
+try:
+    from django.contrib.gis.geos import Point
+    from django.contrib.gis.measure import Distance
+    GIS_AVAILABLE = True
+except Exception:
+    GIS_AVAILABLE = False
 from django.db.models import Q
 from django.core.exceptions import ValidationError
 
@@ -91,9 +95,28 @@ class LocationListCreateView(generics.ListCreateAPIView):
         
         if lat and lng and radius:
             try:
-                point = Point(float(lng), float(lat), srid=4326)
-                distance = Distance(km=float(radius))
-                queryset = queryset.filter(point__distance_lte=(point, distance))
+                center_lat = float(lat)
+                center_lng = float(lng)
+                radius_km = float(radius)
+                if GIS_AVAILABLE:
+                    point = Point(center_lng, center_lat, srid=4326)
+                    distance = Distance(km=radius_km)
+                    queryset = queryset.filter(point__distance_lte=(point, distance))
+                else:
+                    # Fallback naive haversine filter in SQLite dev
+                    from math import radians, sin, cos, asin, sqrt
+                    def haversine(lat1, lon1, lat2, lon2):
+                        R = 6371.0
+                        dlat = radians(lat2 - lat1)
+                        dlon = radians(lon2 - lon1)
+                        a = sin(dlat/2)**2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon/2)**2
+                        c = 2 * asin(sqrt(a))
+                        return R * c
+                    ids_in_radius = [
+                        loc.id for loc in queryset.only('id', 'latitude', 'longitude')
+                        if haversine(center_lat, center_lng, loc.latitude, loc.longitude) <= radius_km
+                    ]
+                    queryset = queryset.filter(id__in=ids_in_radius)
             except (ValueError, TypeError):
                 pass
         
@@ -239,9 +262,27 @@ def get_locations(request):
     
     if lat and lng and radius:
         try:
-            point = Point(float(lng), float(lat), srid=4326)
-            distance = Distance(km=float(radius))
-            queryset = queryset.filter(point__distance_lte=(point, distance))
+            center_lat = float(lat)
+            center_lng = float(lng)
+            radius_km = float(radius)
+            if GIS_AVAILABLE:
+                point = Point(center_lng, center_lat, srid=4326)
+                distance = Distance(km=radius_km)
+                queryset = queryset.filter(point__distance_lte=(point, distance))
+            else:
+                from math import radians, sin, cos, asin, sqrt
+                def haversine(lat1, lon1, lat2, lon2):
+                    R = 6371.0
+                    dlat = radians(lat2 - lat1)
+                    dlon = radians(lon2 - lon1)
+                    a = sin(dlat/2)**2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlon/2)**2
+                    c = 2 * asin(sqrt(a))
+                    return R * c
+                ids_in_radius = [
+                    loc.id for loc in queryset.only('id', 'latitude', 'longitude')
+                    if haversine(center_lat, center_lng, loc.latitude, loc.longitude) <= radius_km
+                ]
+                queryset = queryset.filter(id__in=ids_in_radius)
         except (ValueError, TypeError):
             pass
     

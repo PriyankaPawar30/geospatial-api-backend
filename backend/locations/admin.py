@@ -2,7 +2,12 @@
 Admin configuration for the Location model.
 """
 from django.contrib import admin
-from django.contrib.gis.admin import OSMGeoAdmin
+try:
+    from django.contrib.gis.admin import OSMGeoAdmin
+except Exception:
+    from django.contrib import admin as _admin
+    class OSMGeoAdmin(_admin.ModelAdmin):
+        pass
 from .models import Location
 
 
@@ -33,7 +38,6 @@ class LocationAdmin(OSMGeoAdmin):
     readonly_fields = [
         'created_at',
         'updated_at',
-        'point',  # Auto-generated from lat/lng
     ]
     
     fieldsets = (
@@ -41,7 +45,7 @@ class LocationAdmin(OSMGeoAdmin):
             'fields': ('name', 'description')
         }),
         ('Coordinates', {
-            'fields': ('latitude', 'longitude', 'point')
+            'fields': ('latitude', 'longitude')
         }),
         ('Timestamps', {
             'fields': ('created_at', 'updated_at'),

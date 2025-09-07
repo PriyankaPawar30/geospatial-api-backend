@@ -1,7 +1,7 @@
 """
 Location model for storing geospatial data with latitude and longitude coordinates.
 """
-from django.contrib.gis.db import models
+from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
 
@@ -37,11 +37,8 @@ class Location(models.Model):
         help_text="Longitude coordinate (-180 to 180 degrees)"
     )
     
-    # PostGIS PointField for efficient geospatial queries
-    point = models.PointField(
-        srid=4326,  # WGS84 coordinate system
-        help_text="PostGIS Point geometry for spatial queries"
-    )
+    # Omit PostGIS point in local dev; compute proximity in app code if needed
+    # In production with PostGIS, reintroduce a PointField
     
     description = models.TextField(
         blank=True,
@@ -66,16 +63,7 @@ class Location(models.Model):
             models.Index(fields=['created_at']),
         ]
     
-    def save(self, *args, **kwargs):
-        """
-        Override save method to automatically populate the PostGIS point field
-        from latitude and longitude coordinates.
-        """
-        from django.contrib.gis.geos import Point
-        
-        # Create Point geometry from lat/lng coordinates
-        self.point = Point(self.longitude, self.latitude, srid=4326)
-        super().save(*args, **kwargs)
+    # No point geometry creation for SQLite dev
     
     def __str__(self):
         """String representation of the location."""
